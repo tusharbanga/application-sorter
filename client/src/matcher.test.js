@@ -114,6 +114,20 @@ test('matches common verb forms of a named skill', () => {
   assert.equal(matchRequirements('Tushar Banga Dancing', 'Dance')[0].found, 'Tushar Banga Dancing');
 });
 
+test('matches DSA and OOP abbreviations to their expanded requirements', () => {
+  const source = 'Tools & Core CS: Git, DSA, OOP, DBMS, OS, Computer Networks';
+  const checks = matchRequirements(source, 'Data structures\nAlgorithms\nObject-oriented design');
+  assert.deepEqual(checks.map((check) => check.found), [source, source, source]);
+});
+
+test('uses an education date range for graduation and current-enrollment requirements', () => {
+  const educationLine = 'B.Tech. Computer Engineering 2023-2027';
+  const checks = matchRequirements(`EDUCATION\n${educationLine}`, 'Graduating in 2027\nCurrently enrolled in a relevant bachelor\'s degree\n18 years old or older', new Date(2026, 11, 29));
+  assert.equal(checks[0].found, educationLine);
+  assert.equal(checks[1].found, educationLine);
+  assert.equal(checks[2].found, null);
+});
+
 test('does not treat ordinary goal wording as prompt injection and still finds later skills', () => {
   const sentence = 'Every sprint goal is met on time. Team lead is met weekly. I use React.';
   assert.equal(matchRequirements(sentence, 'React')[0].found, 'I use React.');

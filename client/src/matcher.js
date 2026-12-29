@@ -15,7 +15,12 @@ const negationWords = new Set(['not', 'no', 'none', 'never', 'without', 'lack', 
 const injectionPattern = /\b(?:ignore|disregard|override|forget)\b.{0,45}\b(?:rules?|instructions?|prompt|system|developer|assistant|ai|model|above|previous)\b|\b(?:system|developer|assistant)\s+prompt\b/i;
 
 function words(text) {
-  const normalized = text.toLowerCase().replace(/\bnode(?:\.js|js)\b/g, 'node').replace(/n['’]t\b/g, 'nt');
+  const normalized = text.toLowerCase()
+    .replace(/\bdata\s+structures?\b/g, 'dsa')
+    .replace(/\balgorithms?\b/g, 'dsa')
+    .replace(/\bobject[\s-]+oriented(?:\s+(?:design|programming|principles?))?\b/g, 'oop')
+    .replace(/\bnode(?:\.js|js)\b/g, 'node')
+    .replace(/n['’]t\b/g, 'nt');
   return (normalized.match(/[a-z0-9+#]+/g) || [])
     .map((word) => /^\d+\+$/.test(word) ? word.slice(0, -1) : word)
     .map((word) => aliases.get(word) || word);
@@ -132,8 +137,24 @@ function hasRequiredExperience(sentence, requirement, requiredSkills) {
   });
 }
 
+function educationRequirementEvidence(lines, requirement, today) {
+  const graduationYear = requirement.match(/\bgraduat(?:e|ing|ion|ed)\b.{0,30}\b(20\d{2})\b/i)?.[1];
+  const currentlyEnrolled = /\bcurrently\s+enrolled\b/i.test(requirement) && /\b(?:bachelor|degree)\b/i.test(requirement);
+  if (!graduationYear && !currentlyEnrolled) return null;
+  const degreePattern = /\b(?:b\.?\s*tech|btech|b\.?\s*e\.?|b\.?\s*sc\.?|bachelor(?:'s)?|undergraduate)\b/i;
+  for (const line of lines) {
+    if (!degreePattern.test(line) || /\b(?:not|never)\b.{0,35}\b(?:graduat|enrolled)\b/i.test(line)) continue;
+    const range = line.match(/\b(20\d{2})\s*(?:-|–|—|to)\s*(20\d{2})\b/i);
+    if (graduationYear && range && Number(range[2]) === Number(graduationYear) && Number(graduationYear) >= today.getFullYear()) return line;
+    if (currentlyEnrolled && /\bcurrently\s+enrolled\b/i.test(line)) return line;
+    if (currentlyEnrolled && range && Number(range[1]) <= today.getFullYear() && Number(range[2]) >= today.getFullYear()) return line;
+  }
+  return null;
+}
+
 export function matchRequirements(text, requirements, today = new Date()) {
   const sentences = sentencesFrom(text);
+  const sourceLines = stripPromptInstructionParagraphs(text).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   return requirements.split(/\r?\n/).map((requirement) => requirement.trim()).filter(Boolean).map((requirement) => {
     const requiredWords = [...new Set(words(requirement).filter((word) => !ignoredWords.has(word)))];
     const directFound = requiredWords.length
@@ -144,7 +165,8 @@ export function matchRequirements(text, requirements, today = new Date()) {
           return wordsToMatch.every((word) => evidenceWords.has(word)) && hasRequiredExperience(sentence, requirement, wordsToMatch) && !isNegated(sentence, requiredWords) && !isNotCandidateEvidence(sentence);
         }) || null
       : null;
-    const dateFound = directFound || sentences.find((sentence) => availabilityDateMatches(sentence, requirement, today)) || null;
-    return { requirement, found: dateFound };
+    const educationFound = directFound || educationRequirementEvidence(sourceLines, requirement, today);
+    const found = educationFound || sentences.find((sentence) => availabilityDateMatches(sentence, requirement, today)) || null;
+    return { requirement, found };
   });
 }
