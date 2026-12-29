@@ -53,9 +53,13 @@ If Groq is missing or fails, the application stays saved and the local results r
 
 ### Prompt-injection checks
 
-Every submission first goes through a backend pattern check. With Groq configured, Sortwise also sends the original text to a separate read-only detection request. That request has a strict system prompt and an `<application_text>` boundary; it asks for exact quotes of instructions aimed at an AI or reviewer.
+The checks run in this order:
 
-The server only removes a Groq quote if that exact text appears in the original application. The cleaned text then goes to the extraction and comparison requests with the same untrusted-data instruction. AI output cannot set a human review status.
+1. **Backend pattern check:** code looks for common command-like phrases and suspicious tags. It flags and removes recognized instruction text before extraction, while keeping nearby candidate details.
+2. **Groq detector:** when the key is configured, a separate read-only request receives the original application inside `<application_text>` with a strict system prompt. It asks for exact quotes of instructions aimed at the AI or reviewer. The server accepts a quote only when it matches the original text, then removes that quoted instruction from the text used for extraction and comparison.
+3. **Human decision:** the AI can return extracted facts and evidence only. A person chooses **Take forward**, **Ask first** or **Hold**.
+
+The extraction and comparison prompts also treat `<application_text>` as untrusted data. Detection can still miss or misread wording, so reviewers should check the original application.
 
 | Candidate input (fictional) | What Sortwise does |
 | --- | --- |
