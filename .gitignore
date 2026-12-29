@@ -1,0 +1,7 @@
+node_modules/
+client/dist/
+.env
+data/applications.json
+data/*.corrupt-*.bak
+*.tmp
+.DS_Store
