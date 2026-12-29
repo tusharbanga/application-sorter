@@ -1,38 +1,38 @@
 # Sortwise
 
-Sortwise is a small application review tool I built for an internship assessment. I wanted the first pass to be easier to follow: paste an application, check the extracted details, compare role requirements with quoted evidence, and let a person choose what happens next.
+Sortwise is my small application review project for an internship assessment. I built it to make a first pass easier to follow: paste an application, check the details, compare role requirements with evidence, and leave the next step to a person.
 
-The sample information is made up. The tool never rejects an applicant.
+All examples in the demo are made up. The app never rejects anyone.
 
 ## What it does
 
-- Saves the original application text through an Express API.
-- Extracts a name, email, skills, links, availability and a short summary.
-- Compares requirements with local rules, and lets a reviewer ask Groq for a second evidence pass.
-- Flags repeated applications by email and marks missing email as unknown.
-- Lets a reviewer choose **Take forward**, **Ask first** or **Hold**, then reset that choice.
-- Keeps the application when analysis fails and asks for manual review.
+- Saves the original application through an Express API.
+- Pulls out a name, email, skills, links, availability and a short summary.
+- Checks role requirements locally and has a **Check with Groq** button for a second pass.
+- Flags repeat applications by email. If it cannot find an email, it says the repeat check is unknown.
+- Lets the reviewer choose **Take forward**, **Ask first** or **Hold**, and reset the choice.
+- Keeps the application if analysis fails so it can still be reviewed by hand.
 
-## Tech I used
+## Tech stack
 
-- **Frontend:** React 19 and Vite 8
-- **API:** Node.js and Express 5
-- **Storage:** JSON file in `data/`, written through a temporary file and rename
-- **AI:** Groq Chat Completions API, optional and called only by the server
-- **Tests:** Node's built-in test runner
+- React 19 and Vite 8 for the page
+- Node.js and Express 5 for the API
+- A JSON file for local demo storage
+- Groq Chat Completions API for optional AI extraction and requirement comparison
+- Node's built-in test runner
 
-## Run it locally
+## Run it
 
-You need **Node.js 22.12 or newer**.
+Use Node.js **22.12 or newer**.
 
 ```bash
 npm ci
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173>. Vite forwards API requests to the Express server on port `3001`. The inbox starts empty; choose **Load sample** to try the made-up example.
+Open <http://127.0.0.1:5173>. The page talks to the Express API on port `3001`. The inbox starts empty; **Load sample** fills the form with a fictional application.
 
-To run the built version through Express:
+For the built version:
 
 ```bash
 npm run build
@@ -41,75 +41,48 @@ npm start
 
 Then open <http://127.0.0.1:3001>.
 
-Set `PORT` and `VITE_PORT` in `.env` to change the API and page ports. `.env.example` lists the optional settings.
+## Using Groq
 
-## How I handled the AI call
+The local parser works without an API key. To enable Groq, copy `.env.example` to `.env`, add your key to `GROQ_API_KEY`, and restart the app. The key stays on the server and is ignored by Git.
 
-Without a Groq key, the app uses a small local demo parser. To enable Groq, copy `.env.example` to `.env`, set `GROQ_API_KEY`, and restart the API. Keep `.env` local; it is ignored by Git. The key stays on the server and is never sent to the browser. With Groq configured, the application text is sent to Groq's OpenAI-compatible Chat Completions API using `GROQ_MODEL` (default: `openai/gpt-oss-20b`). Use made-up text for this demo.
+The first requirement check is local. In **Compare**, put one requirement on each line and press **Check with Groq** if you want a semantic pass. The result is marked **AI suggested · verify**. The server only keeps a result when Groq returns a quote found in the application text, and it checks for some common negative wording. The quote still needs a person's review.
 
-I ask the model for a fixed JSON shape. The app checks extracted names, skills, availability and links against the source text. It chooses the email from the original text instead of trusting the model. The summary can use different wording, so I label it **AI summary, verify**. The model extracts information; it does not make a hiring decision.
+One longer comparison request first came back with Groq's `400 Failed to validate JSON` error. I changed the request to JSON mode and kept a server-side check on the response. After that, a made-up nine-requirement profile returned evidence for DSA, OOP, DBMS and AI/ML; age and availability stayed **Not found** when the application did not support them.
 
-Requirement matching first runs locally. In the **Compare** section, enter one role requirement per line, then click **Check with Groq** to request a semantic comparison for the selected application and those requirements. The button calls the app's Express API; the Groq key stays on the server. Results are labeled **AI suggested · verify** and include a quote that the server checks against the application text. The server also removes text caught by the pattern-based instruction filter before sending the application to Groq, and checks returned quotes for common negation wording. Read the original application before treating any result as evidence.
+If Groq is missing or fails, the application stays saved and the local results remain available. Application text is sent to Groq when the AI feature is enabled, so I used made-up profiles for the live checks.
 
-The page labels retained results **AI suggested · verify**. This is a screening aid, not proof: semantic mistakes and prompt-injection bypasses are still possible, so inspect the original application. If Groq is unavailable, the local matcher remains visible.
+## What I tested and fixed
 
-The first real comparison request with a longer requirements list returned Groq's **400 Failed to validate JSON** response. I changed comparison output to JSON mode and kept response validation on the server. A made-up nine-requirement profile now returns source quotes for DSA, OOP, DBMS and AI/ML, while unsupported age and availability requirements stay **Not found**.
+I tried the app with awkward wording instead of only checking the happy path. A few examples I caught:
 
-I tested the live Groq path with made-up applications: a normal application, one containing an instruction aimed at the AI, and one with no email. All three returned **AI analyzed**; the instruction case showed a warning and did not add the requested Kubernetes skill, and the no-email case stayed without an email. I also submitted a made-up 50-line application from the browser. The summary described project work from across the profile, and the availability field kept the complete source phrase.
+- A year count could get attached to the wrong skill. **“5 years of Java and 1 year of React”** must not meet **“2+ years React.”**
+- An instruction aimed at the AI could look like evidence, and normal sentences could cause false warnings. I added checks for both cases. The filter is based on patterns, so it can still miss new wording.
+- **“Immediate joiner”** was missed at the end of a long line. It now shows today's date as **DD/MM/YYYY** in India time.
+- An unrelated date could be mistaken for availability. Availability now needs a clear availability sentence or label.
+- Expanded requirements such as **data structures** and **large language model** needed aliases for **DSA** and **LLM**.
+- The first Groq comparison request failed on a long requirement list. JSON mode fixed that case, and the server still checks returned quotes.
 
-## What I caught and fixed while testing
+I also checked that a failed AI call does not lose the application, a broken storage file is reported, and repeat email addresses are flagged.
 
-I added regression tests for issues I found as I tried realistic wording:
+On Node.js 24.24.0, I ran `npm ci`, `npm test`, `npm run build`, `npm run lint` and `npm run format:check`. The test suite passed **60/60** with no cancelled tests; `npm ci` reported **0 vulnerabilities**. I separately tried the live Groq path with made-up normal, instruction-containing and no-email applications, plus a long profile from the browser. The automated Groq tests use mocked responses.
 
-- The local parser once read **“I am interested in building useful software”** as a person's name. I tightened the name check and added a test so an ordinary sentence stays a sentence.
-- Experience years could be associated with the wrong skill. I kept each year count with its skill clause; **“5 years of Java and 1 year of React”** must not satisfy **“2+ years React”**. I added a test for this case.
-- Instruction-like text could be mistaken for evidence, while ordinary wording could trigger a false warning. I refined the pattern checks and added tests for both instruction and normal-language examples.
-- The first AI summary could focus on the opening line, and the availability card repeated wording such as “I can join from”. I changed the prompt to cover the full application and aim for a compact summary that fits about two phone lines. The card now shows the availability value (for example, **10 January**) while the original sentence stays available for review. I also fixed sentence splitting so a period in **Node.js** does not cut the summary in half.
-- A written date like **10 January** did not match the default **Can start in two weeks** requirement. I added a date-aware check for upcoming dates near a relative availability window and a test that confirms the result quotes the original availability sentence.
-- A model could mistake an unrelated date, such as a date of birth, for availability. I now accept availability only from a clear availability label or sentence and format calendar dates as **DD/MM/YYYY**. The matcher also recognizes common verb forms such as **Dance** and **Dancing**.
-- Abbreviations such as **DSA** and **OOP** did not match their expanded role requirements. I added those equivalences and checks that use an education date range for graduation-year and current-enrollment requirements.
-- **DBMS** and **LLMs** were missing their expanded requirement wording. I added local aliases and a Groq comparison action; its response is accepted only when the quoted evidence is present in the source and is not a detected instruction or common negation.
-- **“Immediate joiner”** was missed when it appeared at the end of a long achievements line. Availability extraction now recognizes it and shows today's date in **DD/MM/YYYY** using India time, while filtering common negated and recruiter-side wording.
-- I checked that a failed AI analysis still saves the application for manual review, malformed or damaged storage is reported and preserved, and repeated email addresses are flagged across the group.
+## Limits
 
-One earlier Groq key was rejected with `401 Invalid API Key`. I replaced it in my local `.env` and reran the live checks successfully. The key itself is not included here.
+This is an assessment demo, not a production hiring tool. There is no login or access control. The instruction filter is pattern-based and can be bypassed; no warning does not mean the text is safe. Local matching uses English heuristics and can miss Hindi or mixed-language wording. Groq can also make a mistake even when its quote is real. Check the original application before making a decision.
 
-## Checks I ran
+The demo does not include application search or deletion. I checked a phone-sized browser layout, but not a physical phone.
 
-On Node.js 24.24.0, I ran:
-
-```bash
-npm ci
-npm test
-npm run build
-npm run lint
-npm run format:check
-```
-
-The test suite passed **60/60** with no cancelled tests. `npm ci` reported **0 vulnerabilities**. I also checked the browser flow at desktop and phone-sized viewports. A phone-sized browser check is not the same as testing on a physical phone.
-
-The automated Groq tests use mocked responses. The live Groq checks above were separate and used made-up application text.
-
-## Prompt-injection handling and limits
-
-I treat application text as untrusted. The app detects some instructions aimed at the AI or reviewer, excludes detected instruction text from evidence, and shows a warning. This check is pattern-based and can be bypassed by other wording. A warning does not prove that every instruction was found, and no warning does not prove that text is safe. Review the original application and every quoted match yourself.
-
-This is an assessment prototype, not a production hiring system. It has no login or access control. Its local English-language matcher uses heuristics; Hindi and some mixed-language requirements may not match reliably. Groq suggestions can also be wrong even when the quoted text is real. Check the full application whenever a detail matters. Search and application deletion are not included.
-
-For a short phone demo on a trusted private Wi-Fi network, run `npm run dev:lan` and open the computer's local network address on port `5173`. The app has no login, so do not use public Wi-Fi or real application data.
-
-## Project map
+## Project files
 
 ```text
-client/src/main.jsx          React page and review actions
-client/src/matcher.js        Requirement matching and evidence selection
-client/src/styles.css        Responsive layout
-server/index.js              API routes and JSON-file storage
-server/sorter.js             Local parser and optional Groq call
-shared/promptSafety.js       Pattern-based instruction detection
-*.test.js                    Automated checks
+client/src/main.jsx          page and review actions
+client/src/matcher.js        local requirement matching
+client/src/styles.css        responsive layout
+server/index.js              API and JSON storage
+server/sorter.js             extraction and Groq calls
+shared/promptSafety.js       pattern-based instruction checks
 ```
 
-## Tools used
+## AI tools
 
-I used **OpenAI Codex and Claude** to help with implementation, debugging and test-writing. I reviewed the changes and ran the checks described above. **Groq** is the optional runtime AI provider; it is separate from those coding tools.
+I used **Codex and Claude** while building and debugging the project, and reviewed the changes and test results. **Groq** is the optional AI service the running app calls; it is separate from the coding tools.
