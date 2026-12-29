@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractApplication, normalizeAvailabilityValue, normalizeHttpLink, verifiedEmailFromText } from './sorter.js';
+import { extractApplication, extractAvailability, normalizeAvailabilityValue, normalizeHttpLink, verifiedEmailFromText } from './sorter.js';
 
 const originalFetch = globalThis.fetch;
 const originalEnv = {
@@ -109,6 +109,17 @@ test('local parser reads Available from weekday availability', async () => {
   process.env.GROQ_API_KEY = '';
   const result = await extractApplication('Available from Monday');
   assert.equal(result.availability, 'Monday');
+});
+
+test('local parser formats Immediate joiner as today in India date format', async () => {
+  process.env.GROQ_API_KEY = '';
+  process.env.DEMO_AI_FAIL = '';
+  const text = 'Sep 2025 – Present • Finalist – State-Level National Environment Youth Parliament 2025 • 1st Place – Tech & Ties, University-Level Literary Competition, SPANDAN, J.C. Bose University • 1st Place – India Inked, University-Level Poetry Writing Competition, J.C. Bose University • Immediate joiner';
+  const result = await extractApplication(text);
+  assert.equal(extractAvailability(text, new Date('2026-12-29T06:30:00.000Z')), '29/12/2026');
+  assert.equal(result.availability, extractAvailability(text));
+  assert.equal((await extractApplication('The company is seeking an immediate joiner.')).availability, null);
+  assert.equal((await extractApplication('I am not an immediate joiner.')).availability, null);
 });
 
 test('local parser reads unbulleted skills on following lines', async () => {

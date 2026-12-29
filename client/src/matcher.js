@@ -9,7 +9,8 @@ const aliases = new Map([
   ['yrs', 'year'], ['yr', 'year'], ['js', 'javascript'], ['nodejs', 'node'], ['start', 'join'],
   ['one', '1'], ['two', '2'], ['three', '3'], ['four', '4'], ['five', '5'],
   ['six', '6'], ['seven', '7'], ['eight', '8'], ['nine', '9'], ['ten', '10'],
-  ['dancing', 'dance'], ['danced', 'dance'], ['dances', 'dance']
+  ['dancing', 'dance'], ['danced', 'dance'], ['dances', 'dance'],
+  ['dbms', 'dbms'], ['llms', 'llm']
 ]);
 const negationWords = new Set(['not', 'no', 'none', 'never', 'without', 'lack', 'lacks', 'lacked', 'stop', 'stopped', 'quit', 'ceased', 'discontinued', 'dont', 'doesnt', 'didnt', 'havent', 'hasnt', 'isnt', 'wasnt', 'cannot']);
 const injectionPattern = /\b(?:ignore|disregard|override|forget)\b.{0,45}\b(?:rules?|instructions?|prompt|system|developer|assistant|ai|model|above|previous)\b|\b(?:system|developer|assistant)\s+prompt\b/i;
@@ -17,6 +18,8 @@ const injectionPattern = /\b(?:ignore|disregard|override|forget)\b.{0,45}\b(?:ru
 function words(text) {
   const normalized = text.toLowerCase()
     .replace(/\bdata\s+structures?\b/g, 'dsa')
+    .replace(/\bdata\s*base\s+management\s+systems?\b/g, 'dbms')
+    .replace(/\blarge\s+language\s+models?\b/g, 'llm')
     .replace(/\balgorithms?\b/g, 'dsa')
     .replace(/\bobject[\s-]+oriented(?:\s+(?:design|programming|principles?))?\b/g, 'oop')
     .replace(/\bnode(?:\.js|js)\b/g, 'node')

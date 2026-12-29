@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { containsPromptInstructions } from '../shared/promptSafety.js';
-import { extractApplication, normalizeHttpLink, verifiedEmailFromText } from './sorter.js';
+import { compareRequirementsWithAI, extractApplication, extractAvailability, normalizeHttpLink, verifiedEmailFromText } from './sorter.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -99,7 +99,7 @@ async function readApplications() {
         email,
         emailVerifiedFromText: Boolean(email),
         links: [...new Set((Array.isArray(item.links) ? item.links : []).map(normalizeHttpLink).filter(Boolean))],
-        availability: typeof item.availability === 'string' && item.availability.trim() ? item.availability.trim() : null,
+        availability: extractAvailability(rawText) || (typeof item.availability === 'string' && item.availability.trim() ? item.availability.trim() : null),
         summary: typeof item.summary === 'string' && item.summary.trim() ? item.summary.trim() : null,
         summarySource: ['ai', 'local'].includes(item.summarySource) ? item.summarySource : null,
         promptInjectionDetected: Boolean(item.promptInjectionDetected || containsPromptInstructions(rawText)),
@@ -239,6 +239,31 @@ app.post('/api/applications/:id/analyze', async (req, res) => {
   } catch (error) {
     console.error('Reanalysis save failed:', error.message);
     return res.status(500).json({ error: 'Analysis completed, but the updated result could not be saved.' });
+  }
+});
+
+app.post('/api/applications/:id/compare', async (req, res) => {
+  const rawRequirements = req.body?.requirements;
+  if (typeof rawRequirements !== 'string' || rawRequirements.length > 5000) {
+    return res.status(400).json({ error: 'Enter requirements of 5,000 characters or fewer.' });
+  }
+  const requirements = rawRequirements.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+  if (!requirements.length || requirements.length > 40 || requirements.some((item) => item.length > 200)) {
+    return res.status(400).json({ error: 'Enter 1–40 requirements, with each requirement 200 characters or fewer.' });
+  }
+  let existing;
+  try {
+    existing = await withStorageLock(async () => (await readApplications()).find((item) => item.id === req.params.id) || null);
+  } catch {
+    return res.status(500).json({ error: 'Could not load this application for comparison.' });
+  }
+  if (!existing) return res.status(404).json({ error: 'Application not found.' });
+  try {
+    const matches = await compareRequirementsWithAI(existing.rawText, requirements.join('\n'));
+    return res.json({ matches });
+  } catch (error) {
+    console.error('AI requirement comparison failed:', error.message);
+    return res.status(502).json({ error: `AI comparison unavailable: ${error.message}` });
   }
 });
 

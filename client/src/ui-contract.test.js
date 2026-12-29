@@ -23,6 +23,8 @@ test('review page retains the key loading, paste, refresh, status, and reset saf
   assert.match(source, /new Date\(active\.createdAt\)\.toLocaleString\(\)/);
   assert.match(source, /fetch\('\/api\/health'\)/);
   assert.match(source, /AI summary, verify/);
+  assert.match(source, /Check with Groq/);
+  assert.match(source, /AI suggested · verify/);
   assert.match(source, /pattern-based and may miss other wording/);
   assert.match(source, /x-data-warning/);
   assert.doesNotMatch(css, /font(?:-size)?\s*:\s*(?:\d+\s+)?[89]px/);

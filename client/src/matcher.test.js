@@ -158,3 +158,12 @@ test('separate year counts stay associated with their own skills across and', ()
   const sentence = '5 years of Java and 1 year of React.';
   assert.equal(matchRequirements(sentence, '2+ years React')[0].found, null);
 });
+
+test('matches DBMS and LLM acronyms with their full requirement wording', () => {
+  const source = 'Tools & Core CS: DSA, OOP, DBMS, OS, Computer Networks. AI/ML: LLMs, AI Agents.';
+  const checks = matchRequirements(source, 'Data Base management system\nLarge language model');
+  assert.equal(checks[0].found, 'Tools & Core CS: DSA, OOP, DBMS, OS, Computer Networks.');
+  assert.equal(checks[1].found, 'AI/ML: LLMs, AI Agents.');
+  assert.ok(matchRequirements('Worked with large language models.', 'LLM')[0].found);
+  assert.ok(matchRequirements('Worked with database management systems.', 'DBMS')[0].found);
+});

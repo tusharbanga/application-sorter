@@ -8,7 +8,7 @@ The sample information is made up. The tool never rejects an applicant.
 
 - Saves the original application text through an Express API.
 - Extracts a name, email, skills, links, availability and a short summary.
-- Compares requirements with the application and shows the sentence used as evidence.
+- Compares requirements with local rules, and lets a reviewer ask Groq for a second evidence pass.
 - Flags repeated applications by email and marks missing email as unknown.
 - Lets a reviewer choose **Take forward**, **Ask first** or **Hold**, then reset that choice.
 - Keeps the application when analysis fails and asks for manual review.
@@ -49,6 +49,10 @@ Without a Groq key, the app uses a small local demo parser. To enable Groq, copy
 
 I ask the model for a fixed JSON shape. The app checks extracted names, skills, availability and links against the source text. It chooses the email from the original text instead of trusting the model. The summary can use different wording, so I label it **AI summary, verify**. The model extracts information; it does not make a hiring decision.
 
+Requirement matching first runs locally. The reviewer can click **Check with Groq** to request a semantic comparison for the current application and requirements. The server removes text caught by the pattern-based instruction filter before sending the application to Groq. Groq must return an exact excerpt from the remaining source; the server drops results with missing or non-source quotes and checks for common negation wording.
+
+The page labels retained results **AI suggested · verify**. This is a screening aid, not proof: semantic mistakes and prompt-injection bypasses are still possible, so inspect the original application. If Groq is unavailable, the local matcher remains visible.
+
 I tested the live Groq path with made-up applications: a normal application, one containing an instruction aimed at the AI, and one with no email. All three returned **AI analyzed**; the instruction case showed a warning and did not add the requested Kubernetes skill, and the no-email case stayed without an email. I also submitted a made-up 50-line application from the browser. The summary described project work from across the profile, and the availability field kept the complete source phrase.
 
 ## What I caught and fixed while testing
@@ -62,6 +66,8 @@ I added regression tests for issues I found as I tried realistic wording:
 - A written date like **10 January** did not match the default **Can start in two weeks** requirement. I added a date-aware check for upcoming dates near a relative availability window and a test that confirms the result quotes the original availability sentence.
 - A model could mistake an unrelated date, such as a date of birth, for availability. I now accept availability only from a clear availability label or sentence and format calendar dates as **DD/MM/YYYY**. The matcher also recognizes common verb forms such as **Dance** and **Dancing**.
 - Abbreviations such as **DSA** and **OOP** did not match their expanded role requirements. I added those equivalences and checks that use an education date range for graduation-year and current-enrollment requirements.
+- **DBMS** and **LLMs** were missing their expanded requirement wording. I added local aliases and a Groq comparison action; its response is accepted only when the quoted evidence is present in the source and is not a detected instruction or common negation.
+- **“Immediate joiner”** was missed when it appeared at the end of a long achievements line. Availability extraction now recognizes it and shows today's date in **DD/MM/YYYY** using India time, while filtering common negated and recruiter-side wording.
 - I checked that a failed AI analysis still saves the application for manual review, malformed or damaged storage is reported and preserved, and repeated email addresses are flagged across the group.
 
 One earlier Groq key was rejected with `401 Invalid API Key`. I replaced it in my local `.env` and reran the live checks successfully. The key itself is not included here.
@@ -78,7 +84,7 @@ npm run lint
 npm run format:check
 ```
 
-The test suite passed **57/57** with no cancelled tests. `npm ci` reported **0 vulnerabilities**. I also checked the browser flow at desktop and phone-sized viewports. A phone-sized browser check is not the same as testing on a physical phone.
+The test suite passed **60/60** with no cancelled tests. `npm ci` reported **0 vulnerabilities**. I also checked the browser flow at desktop and phone-sized viewports. A phone-sized browser check is not the same as testing on a physical phone.
 
 The automated Groq tests use mocked responses. The live Groq checks above were separate and used made-up application text.
 
@@ -86,7 +92,7 @@ The automated Groq tests use mocked responses. The live Groq checks above were s
 
 I treat application text as untrusted. The app detects some instructions aimed at the AI or reviewer, excludes detected instruction text from evidence, and shows a warning. This check is pattern-based and can be bypassed by other wording. A warning does not prove that every instruction was found, and no warning does not prove that text is safe. Review the original application and every quoted match yourself.
 
-This is an assessment prototype, not a production hiring system. It has no login or access control. Its English-language matcher uses heuristics; Hindi and some mixed-language requirements may not match reliably. Check the full application whenever a detail matters. Search and application deletion are not included.
+This is an assessment prototype, not a production hiring system. It has no login or access control. Its local English-language matcher uses heuristics; Hindi and some mixed-language requirements may not match reliably. Groq suggestions can also be wrong even when the quoted text is real. Check the full application whenever a detail matters. Search and application deletion are not included.
 
 For a short phone demo on a trusted private Wi-Fi network, run `npm run dev:lan` and open the computer's local network address on port `5173`. The app has no login, so do not use public Wi-Fi or real application data.
 

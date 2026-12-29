@@ -175,6 +175,12 @@ body {
   background: #f6f5ff;
   border-left-color: #6a5fe5;
 }
+.app-row.decision-take-forward { border-left-color: #299b77; }
+.app-row.decision-ask-first { border-left-color: #d2ad3d; }
+.app-row.decision-hold { border-left-color: #92939e; }
+.app-row.selected.decision-take-forward { background: #f0faf4; }
+.app-row.selected.decision-ask-first { background: #fffaf0; }
+.app-row.selected.decision-hold { background: #f5f5f7; }
 .avatar {
   width: 30px;
   height: 30px;
@@ -206,6 +212,19 @@ body {
   color: #9393a2;
   margin-top: 4px;
 }
+.decision-mini {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 5px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.decision-mini.take-forward { background: #e1f5e9; color: #267b54; }
+.decision-mini.ask-first { background: #fff1bd; color: #805e00; }
+.decision-mini.hold { background: #ececf0; color: #646571; }
 .status-dot {
   width: 7px;
   height: 7px;
@@ -412,6 +431,24 @@ body {
   font: 700 12px system-ui;
   margin: 0;
 }
+.compare-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.compare-button {
+  color: #5649d6;
+  border: 1px solid #dedcf7;
+  border-radius: 6px;
+  padding: 6px 9px;
+  white-space: nowrap;
+}
+.compare-button:disabled { opacity: .55; cursor: wait; }
+.compare-notice {
+  margin: 7px 0;
+  color: #77778b;
+  font-size: 10px;
+}
 .evidence-label {
   font-size: 10px;
   color: #9999a9;
@@ -512,17 +549,35 @@ body {
 .decision.forward {
   border: 1px solid #bfe8d9;
   color: #299b77;
+  background: #eaf8f1;
 }
 .decision.ask {
-  border: 1px solid #dedbf9;
-  color: #6d63cd;
+  border: 1px solid #ead58a;
+  color: #876500;
+  background: #fff8dc;
 }
 .decision.hold {
   border: 1px solid #e5e5eb;
   color: #77798b;
+  background: #f5f5f7;
 }
 .decision.chosen {
   box-shadow: 0 0 0 2px #6a5fe522;
+}
+.decision.forward.chosen {
+  border-color: #4caf87;
+  background: #d8f2e5;
+  box-shadow: 0 0 0 2px #299b7730;
+}
+.decision.ask.chosen {
+  border-color: #d2ad3d;
+  background: #ffedaa;
+  box-shadow: 0 0 0 2px #d2ad3d35;
+}
+.decision.hold.chosen {
+  border-color: #a9aab5;
+  background: #e9e9ed;
+  box-shadow: 0 0 0 2px #77798b25;
 }
 .guidance {
   padding: 18px 16px;
@@ -747,6 +802,8 @@ footer span {
     max-width: 90px;
     text-align: right;
   }
+  .compare-actions { gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+  .compare-button { white-space: normal; }
 }
 .summary-box p {
   display: -webkit-box;

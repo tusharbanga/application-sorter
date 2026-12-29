@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { matchRequirements } from './matcher.js';
 import './styles.css';
@@ -30,6 +30,10 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [compareBusy, setCompareBusy] = useState(false);
+  const [aiComparison, setAiComparison] = useState(null);
+  const [compareNotice, setCompareNotice] = useState('');
+  const compareRequestId = useRef(0);
   const [loading, setLoading] = useState(true);
   const [aiConfigured, setAiConfigured] = useState(null);
   const [notice, setNotice] = useState('');
@@ -66,7 +70,18 @@ function App() {
   }, []);
 
   const active = applications.find((item) => item.id === activeId) || applications[0];
-  const checks = useMemo(() => active ? matchRequirements(active.rawText, requirements) : [], [active, requirements]);
+  const aiChecks = aiComparison?.applicationId === active?.id && aiComparison?.requirements === requirements
+    ? aiComparison.matches
+    : null;
+  const localChecks = useMemo(() => active ? matchRequirements(active.rawText, requirements) : [], [active, requirements]);
+  const checks = aiChecks || localChecks;
+
+  useEffect(() => {
+    compareRequestId.current += 1;
+    setAiComparison(null);
+    setCompareNotice('');
+    setCompareBusy(false);
+  }, [activeId, requirements]);
 
   async function submit(event) {
     event.preventDefault();
@@ -141,6 +156,33 @@ function App() {
     }
   }
 
+  async function compareWithAI() {
+    if (!active || compareBusy || !requirements.trim()) return;
+    const requestId = ++compareRequestId.current;
+    const requestedId = active.id;
+    setCompareBusy(true);
+    setCompareNotice('');
+    try {
+      const response = await fetch(`/api/applications/${requestedId}/compare`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requirements })
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.error || 'AI comparison failed.');
+      if (requestId !== compareRequestId.current) return;
+      if (!Array.isArray(payload?.matches) || payload.matches.some((item) => typeof item.requirement !== 'string' || (item.found !== null && typeof item.found !== 'string'))) {
+        throw new Error('AI comparison returned an invalid result.');
+      }
+      setAiComparison({ applicationId: requestedId, requirements, matches: payload.matches });
+      setCompareNotice('Groq suggestions loaded. Verify each quoted line in the original application.');
+    } catch (err) {
+      if (requestId === compareRequestId.current) setCompareNotice(`${err.message} Showing local matches instead.`);
+    } finally {
+      if (requestId === compareRequestId.current) setCompareBusy(false);
+    }
+  }
+
   function updateRequirements(value) {
     setRequirements(value);
     try {
@@ -185,9 +227,9 @@ function App() {
           <button className="refresh-button" onClick={() => refresh().catch((err) => { setLoadFailed(true); setError(err.message); })} disabled={loading} aria-label="Refresh applications">↻ Refresh</button>
         </div>
         {loading ? <div className="empty-inbox">Loading applications…</div> : applications.length
-          ? <div className="app-list">{applications.map((item) => <button className={`app-row ${active?.id === item.id ? 'selected' : ''}`} key={item.id} onClick={() => chooseApplication(item.id)} aria-current={active?.id === item.id ? 'true' : undefined}>
+          ? <div className="app-list">{applications.map((item) => <button className={`app-row ${active?.id === item.id ? 'selected' : ''} ${item.decision ? `decision-${item.decision.toLowerCase().replaceAll(' ', '-')}` : ''}`} key={item.id} onClick={() => chooseApplication(item.id)} aria-current={active?.id === item.id ? 'true' : undefined}>
             <span className="avatar">{(item.name || item.email || '?')[0].toUpperCase()}</span>
-            <span className="app-row-copy"><b>{item.name || 'Name not found'}</b><small>{item.email || 'No email found'}</small></span>
+            <span className="app-row-copy"><b>{item.name || 'Name not found'}</b><small>{item.email || 'No email found'}</small>{item.decision && <span className={`decision-mini ${item.decision.toLowerCase().replaceAll(' ', '-')}`}>{item.decision}</span>}</span>
             {item.isRepeat && <span className="repeat-mini" title="Repeat email" aria-label="Repeat application">↻ <span>Repeat</span></span>}
             <span className={`status-dot ${item.analysisStatus}`} title={item.analysisStatus === 'failed' ? 'Analysis failed' : 'Analysis available'} aria-label={item.analysisStatus === 'failed' ? 'Analysis failed' : 'Analysis available'} />
           </button>)}</div>
@@ -230,13 +272,23 @@ function App() {
             <div className="detail-card"><span className="detail-label">AVAILABILITY</span><p>{active.availability || 'Not stated'}</p></div>
             <div className="detail-card links-card"><span className="detail-label">LINKS</span>{active.links?.length ? active.links.map((link) => <a href={link} key={link} target="_blank" rel="noopener noreferrer">{link.replace(/^https?:\/\//, '')} ↗</a>) : <span className="muted">None detected</span>}</div>
           </div>
-          <div className="requirements"><div className="requirements-title"><div><p className="eyebrow">03 / Compare</p><h3>Role requirements</h3></div><span className="evidence-label">Evidence from application</span></div>
+          <div className="requirements">
+            <div className="requirements-title">
+              <div><p className="eyebrow">03 / Compare</p><h3>Role requirements</h3></div>
+              <div className="compare-actions">
+                <span className="evidence-label">{aiChecks ? 'Groq suggestions · verify' : 'Evidence from application'}</span>
+                <button type="button" className="text-button compare-button" onClick={compareWithAI} disabled={compareBusy || !requirements.trim()}>
+                  {compareBusy ? 'Checking with Groq…' : 'Check with Groq'}
+                </button>
+              </div>
+            </div>
             <label htmlFor="requirements">One requirement per line · saved in this browser</label>
             <textarea id="requirements" className="requirements-input" value={requirements} onChange={(event) => updateRequirements(event.target.value)} />
+            {compareNotice && <p className="compare-notice" role="status">{compareNotice}</p>}
             <div className="evidence-list">{checks.length ? checks.map((check, index) => <div className="evidence-row" key={`${check.requirement}-${index}`}>
               <span className={`match-icon ${check.found ? 'yes' : 'no'}`}>{check.found ? '✓' : '—'}</span>
               <div><b>{check.requirement}</b><p>{check.found ? `“${check.found}”` : 'No supporting line found. Check the full application.'}</p></div>
-              <span className={`match-label ${check.found ? 'yes' : 'no'}`}>{check.found ? 'Found' : 'Not found'}</span>
+              <span className={`match-label ${check.found ? 'yes' : 'no'}`}>{check.found ? (check.source === 'ai' ? 'AI suggested · verify' : 'Found') : 'Not found'}</span>
             </div>) : <p className="muted">Add role requirements above to compare.</p>}</div>
           </div>
           <div className="application-date">Submitted {active.createdAt ? new Date(active.createdAt).toLocaleString() : 'date unavailable'}</div>
