@@ -58,7 +58,7 @@ I added regression tests for issues I found as I tried realistic wording:
 - The local parser once read **“I am interested in building useful software”** as a person's name. I tightened the name check and added a test so an ordinary sentence stays a sentence.
 - Experience years could be associated with the wrong skill. I kept each year count with its skill clause; **“5 years of Java and 1 year of React”** must not satisfy **“2+ years React”**. I added a test for this case.
 - Instruction-like text could be mistaken for evidence, while ordinary wording could trigger a false warning. I refined the pattern checks and added tests for both instruction and normal-language examples.
-- The first AI summary could focus on the opening line, and a short availability value could lose its “I can join” wording. I changed the prompt to cover the full application and aim for a compact summary that fits about two phone lines. I kept the complete source availability phrase and fixed sentence splitting so a period in **Node.js** does not cut the summary in half.
+- The first AI summary could focus on the opening line, and the availability card repeated wording such as “I can join from”. I changed the prompt to cover the full application and aim for a compact summary that fits about two phone lines. The card now shows the availability value (for example, **10 January**) while the original sentence stays available for review. I also fixed sentence splitting so a period in **Node.js** does not cut the summary in half.
 - I checked that a failed AI analysis still saves the application for manual review, malformed or damaged storage is reported and preserved, and repeated email addresses are flagged across the group.
 
 One earlier Groq key was rejected with `401 Invalid API Key`. I replaced it in my local `.env` and reran the live checks successfully. The key itself is not included here.
@@ -75,7 +75,7 @@ npm run lint
 npm run format:check
 ```
 
-The test suite passed **50/50** with no cancelled tests. `npm ci` reported **0 vulnerabilities**. I also checked the browser flow at desktop and phone-sized viewports. A phone-sized browser check is not the same as testing on a physical phone.
+The test suite passed **51/51** with no cancelled tests. `npm ci` reported **0 vulnerabilities**. I also checked the browser flow at desktop and phone-sized viewports. A phone-sized browser check is not the same as testing on a physical phone.
 
 The automated Groq tests use mocked responses. The live Groq checks above were separate and used made-up application text.
 

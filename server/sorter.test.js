@@ -88,13 +88,20 @@ test('local parser reads availability from natural join wording', async () => {
   process.env.GROQ_API_KEY = '';
   process.env.DEMO_AI_FAIL = '';
   const result = await extractApplication('I can join from 10 January');
-  assert.equal(result.availability, 'I can join from 10 January');
+  assert.equal(result.availability, '10 January');
+});
+
+test('local parser normalizes labeled availability to the date phrase', async () => {
+  process.env.GROQ_API_KEY = '';
+  process.env.DEMO_AI_FAIL = '';
+  const result = await extractApplication('Name: Mira Shah\nAvailability: I can join from 10 January');
+  assert.equal(result.availability, '10 January');
 });
 
 test('local parser reads Available from weekday availability', async () => {
   process.env.GROQ_API_KEY = '';
   const result = await extractApplication('Available from Monday');
-  assert.equal(result.availability, 'Available from Monday');
+  assert.equal(result.availability, 'Monday');
 });
 
 test('local parser reads unbulleted skills on following lines', async () => {
@@ -174,7 +181,7 @@ test('Groq summaries are prompted to cover the whole application and availabilit
   try {
     const result = await extractApplication('Name: Mira Shah\nCandidate email: mira.shah@example.test\nAvailability: I can join from 10 January\nSkills: React, Node.js\nI built a volunteer scheduling app with React. I used Node.js for its API and wrote SQL reports.');
     assert.equal(result.summary, 'Built a volunteer scheduling app with React. Used Node.js for its API and wrote SQL reports.');
-    assert.equal(result.availability, 'I can join from 10 January');
+    assert.equal(result.availability, '10 January');
     assert.equal(result.summarySource, 'ai');
   } finally {
     globalThis.fetch = previousFetch;

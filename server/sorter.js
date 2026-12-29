@@ -110,12 +110,22 @@ function extractLocally(rawText) {
 }
 
 function extractAvailability(rawText) {
+  const normalize = (value) => {
+    if (typeof value !== 'string' || !value.trim()) return null;
+    const cleaned = value.trim()
+      .replace(/^(?:i\s+am\s+available|i'm\s+available|available)\s*(?:from\s+)?/i, '')
+      .replace(/^(?:i\s+can\s+)?(?:join|start)\s*(?:(?:from|on|in)\s+)?/i, '')
+      .replace(/^can\s+(?:join|start)\s*(?:(?:from|on|in)\s+)?/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return cleaned || value.trim();
+  };
   const lines = rawText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const labeled = lines.find((line) => /^availability\s*[:—-]\s*.+/i.test(line));
-  if (labeled) return labeled.replace(/^availability\s*[:—-]\s*/i, '').trim();
+  if (labeled) return normalize(labeled.replace(/^availability\s*[:—-]\s*/i, ''));
   const natural = lines.find((line) => /^(?:(?:i\s+can\s+)?(?:start|join)\b|(?:i\s+am\s+|i'm\s+)?available\b|i\s+can\s+(?:start|join)\b|can\s+(?:start|join)\b)/i.test(line));
-  if (natural) return natural;
-  return firstMatch(rawText, /(?:\bavailable(?:\s+from)?\s*(?:[:—-]\s*|\s+)|\bcan\s+(?:start|join)\s+(?:from\s+)?|\b(?:join|start)\s+from\s+)([^\n]{2,100})/i);
+  if (natural) return normalize(natural);
+  return normalize(firstMatch(rawText, /(?:\bavailable(?:\s+from)?\s*(?:[:—-]\s*|\s+)|\bcan\s+(?:start|join)\s+(?:from\s+)?|\b(?:join|start)\s+from\s+)([^\n]{2,100})/i));
 }
 
 export async function extractApplication(rawText) {
