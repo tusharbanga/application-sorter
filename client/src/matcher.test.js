@@ -105,7 +105,13 @@ test('matches an explicit upcoming availability date to an approximate relative 
   const check = matchRequirements(source, 'Can start in two weeks', today)[0];
   assert.equal(check.found, source);
   assert.equal(matchRequirements('Availability: I can join from 10 February', 'Can start in two weeks', today)[0].found, null);
+  const formattedDate = 'Availability: 10/01/2027';
+  assert.equal(matchRequirements(formattedDate, 'Can start in two weeks', today)[0].found, formattedDate);
   assert.equal(matchRequirements('My birthday is 10 January.', 'Can start in two weeks', today)[0].found, null);
+});
+
+test('matches common verb forms of a named skill', () => {
+  assert.equal(matchRequirements('Tushar Banga Dancing', 'Dance')[0].found, 'Tushar Banga Dancing');
 });
 
 test('does not treat ordinary goal wording as prompt injection and still finds later skills', () => {

@@ -109,23 +109,72 @@ function extractLocally(rawText) {
   return { name, email, skills: uniqueSkills, links: [...new Set(links)], availability, summary, summarySource: 'local', analysisStatus: 'demo', analysisNotice: null };
 }
 
+const availabilityMonths = new Map([
+  ['jan', 1], ['january', 1], ['feb', 2], ['february', 2], ['mar', 3], ['march', 3], ['apr', 4], ['april', 4],
+  ['may', 5], ['jun', 6], ['june', 6], ['jul', 7], ['july', 7], ['aug', 8], ['august', 8], ['sep', 9], ['september', 9],
+  ['oct', 10], ['october', 10], ['nov', 11], ['november', 11], ['dec', 12], ['december', 12]
+]);
+
+export function normalizeAvailabilityValue(value, today = new Date()) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const cleaned = value.trim()
+    .replace(/^(?:i\s+am\s+available|i'm\s+available|available)\s*(?:from|on)?\s*/i, '')
+    .replace(/^(?:i\s+can\s+)?(?:join|start)\s*(?:(?:from|on|in|by)\s+)?/i, '')
+    .replace(/^can\s+(?:join|start)\s*(?:(?:from|on|in|by)\s+)?/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return value.trim();
+
+  let day;
+  let month;
+  let year;
+  let statedYear = false;
+  const iso = cleaned.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:\b|$)/);
+  const dayMonthYear = cleaned.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})(?:\b|$)/);
+  const namedDayFirst = cleaned.match(/^(\d{1,2})(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?:,?\s+(\d{4}))?\b/i);
+  const namedMonthFirst = cleaned.match(/^(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b/i);
+  if (iso) {
+    year = Number(iso[1]);
+    month = Number(iso[2]);
+    day = Number(iso[3]);
+    statedYear = true;
+  } else if (dayMonthYear) {
+    day = Number(dayMonthYear[1]);
+    month = Number(dayMonthYear[2]);
+    year = Number(dayMonthYear[3]);
+    if (year < 100) year += year < 50 ? 2000 : 1900;
+    statedYear = true;
+  } else if (namedDayFirst) {
+    day = Number(namedDayFirst[1]);
+    month = availabilityMonths.get(namedDayFirst[2].slice(0, 3).toLowerCase());
+    year = Number(namedDayFirst[3]) || today.getFullYear();
+    statedYear = Boolean(namedDayFirst[3]);
+  } else if (namedMonthFirst) {
+    month = availabilityMonths.get(namedMonthFirst[1].slice(0, 3).toLowerCase());
+    day = Number(namedMonthFirst[2]);
+    year = Number(namedMonthFirst[3]) || today.getFullYear();
+    statedYear = Boolean(namedMonthFirst[3]);
+  } else {
+    return cleaned;
+  }
+
+  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  let dateUtc = Date.UTC(year, month - 1, day);
+  const parsedDate = new Date(dateUtc);
+  if (parsedDate.getUTCMonth() !== month - 1 || parsedDate.getUTCDate() !== day) return cleaned;
+  if (!statedYear && dateUtc < todayUtc) {
+    year += 1;
+    dateUtc = Date.UTC(year, month - 1, day);
+  }
+  return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
+}
+
 function extractAvailability(rawText) {
-  const normalize = (value) => {
-    if (typeof value !== 'string' || !value.trim()) return null;
-    const cleaned = value.trim()
-      .replace(/^(?:i\s+am\s+available|i'm\s+available|available)\s*(?:from\s+)?/i, '')
-      .replace(/^(?:i\s+can\s+)?(?:join|start)\s*(?:(?:from|on|in)\s+)?/i, '')
-      .replace(/^can\s+(?:join|start)\s*(?:(?:from|on|in)\s+)?/i, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    return cleaned || value.trim();
-  };
   const lines = rawText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const labeled = lines.find((line) => /^availability\s*[:—-]\s*.+/i.test(line));
-  if (labeled) return normalize(labeled.replace(/^availability\s*[:—-]\s*/i, ''));
+  if (labeled) return normalizeAvailabilityValue(labeled.replace(/^availability\s*[:—-]\s*/i, ''));
   const natural = lines.find((line) => /^(?:(?:i\s+can\s+)?(?:start|join)\b|(?:i\s+am\s+|i'm\s+)?available\b|i\s+can\s+(?:start|join)\b|can\s+(?:start|join)\b)/i.test(line));
-  if (natural) return normalize(natural);
-  return normalize(firstMatch(rawText, /(?:\bavailable(?:\s+from)?\s*(?:[:—-]\s*|\s+)|\bcan\s+(?:start|join)\s+(?:from\s+)?|\b(?:join|start)\s+from\s+)([^\n]{2,100})/i));
+  return natural ? normalizeAvailabilityValue(natural) : null;
 }
 
 export async function extractApplication(rawText) {
@@ -211,7 +260,7 @@ export async function extractApplication(rawText) {
     email: safeEmail,
     skills: Array.isArray(extracted.skills) ? [...new Set(extracted.skills.filter((item) => groundedPhrase(item, safeText) && !isNegatedFact(item, safeText)).map((item) => item.trim()))] : [],
     links: Array.isArray(extracted.links) ? [...new Set(extracted.links.map(normalizeHttpLink).filter((link) => link && safeLinks.has(link)))] : [],
-    availability: sourceAvailability || (groundedPhrase(extracted.availability, safeText) ? extracted.availability.trim() : null),
+    availability: sourceAvailability,
     summary: safeSummary,
     summarySource: hasAiSummary ? 'ai' : 'local',
     promptInjectionDetected,

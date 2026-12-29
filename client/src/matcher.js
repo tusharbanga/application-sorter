@@ -8,7 +8,8 @@ const aliases = new Map([
   ['reactjs', 'react'], ['apis', 'api'], ['years', 'year'], ['months', 'month'], ['weeks', 'week'],
   ['yrs', 'year'], ['yr', 'year'], ['js', 'javascript'], ['nodejs', 'node'], ['start', 'join'],
   ['one', '1'], ['two', '2'], ['three', '3'], ['four', '4'], ['five', '5'],
-  ['six', '6'], ['seven', '7'], ['eight', '8'], ['nine', '9'], ['ten', '10']
+  ['six', '6'], ['seven', '7'], ['eight', '8'], ['nine', '9'], ['ten', '10'],
+  ['dancing', 'dance'], ['danced', 'dance'], ['dances', 'dance']
 ]);
 const negationWords = new Set(['not', 'no', 'none', 'never', 'without', 'lack', 'lacks', 'lacked', 'stop', 'stopped', 'quit', 'ceased', 'discontinued', 'dont', 'doesnt', 'didnt', 'havent', 'hasnt', 'isnt', 'wasnt', 'cannot']);
 const injectionPattern = /\b(?:ignore|disregard|override|forget)\b.{0,45}\b(?:rules?|instructions?|prompt|system|developer|assistant|ai|model|above|previous)\b|\b(?:system|developer|assistant)\s+prompt\b/i;
@@ -60,6 +61,19 @@ const monthNumbers = new Map([
 ]);
 
 function dateInSentence(sentence, today) {
+  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const numericDayFirst = sentence.match(/\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}))?\b/);
+  const isoDate = sentence.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
+  if (numericDayFirst || isoDate) {
+    const date = numericDayFirst
+      ? { day: Number(numericDayFirst[1]), month: Number(numericDayFirst[2]), year: Number(numericDayFirst[3]) || today.getFullYear(), statedYear: Boolean(numericDayFirst[3]) }
+      : { year: Number(isoDate[1]), month: Number(isoDate[2]), day: Number(isoDate[3]), statedYear: true };
+    let dateUtc = Date.UTC(date.year, date.month - 1, date.day);
+    const parsed = new Date(dateUtc);
+    if (parsed.getUTCMonth() !== date.month - 1 || parsed.getUTCDate() !== date.day) return null;
+    if (!date.statedYear && dateUtc < todayUtc) dateUtc = Date.UTC(date.year + 1, date.month - 1, date.day);
+    return Math.round((dateUtc - todayUtc) / 86_400_000);
+  }
   const monthPattern = '(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
   const dayFirst = sentence.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${monthPattern}(?:,?\\s+(\\d{4}))?\\b`, 'i'));
   const monthFirst = sentence.match(new RegExp(`\\b${monthPattern}\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?\\b`, 'i'));
@@ -68,7 +82,6 @@ function dateInSentence(sentence, today) {
   const day = Number(dayFirst ? match[1] : match[2]);
   const month = monthNumbers.get((dayFirst ? match[2] : match[1]).toLowerCase());
   const statedYear = Number(dayFirst ? match[3] : match[3]) || null;
-  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
   let year = statedYear || today.getFullYear();
   let dateUtc = Date.UTC(year, month, day);
   const check = new Date(dateUtc);

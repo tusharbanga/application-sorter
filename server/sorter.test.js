@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractApplication, normalizeHttpLink, verifiedEmailFromText } from './sorter.js';
+import { extractApplication, normalizeAvailabilityValue, normalizeHttpLink, verifiedEmailFromText } from './sorter.js';
 
 const originalFetch = globalThis.fetch;
 const originalEnv = {
@@ -88,14 +88,21 @@ test('local parser reads availability from natural join wording', async () => {
   process.env.GROQ_API_KEY = '';
   process.env.DEMO_AI_FAIL = '';
   const result = await extractApplication('I can join from 10 January');
-  assert.equal(result.availability, '10 January');
+  assert.equal(result.availability, normalizeAvailabilityValue('10 January'));
 });
 
 test('local parser normalizes labeled availability to the date phrase', async () => {
   process.env.GROQ_API_KEY = '';
   process.env.DEMO_AI_FAIL = '';
   const result = await extractApplication('Name: Mira Shah\nAvailability: I can join from 10 January');
-  assert.equal(result.availability, '10 January');
+  assert.equal(result.availability, normalizeAvailabilityValue('10 January'));
+});
+
+test('availability dates use DD/MM/YYYY and yearless dates resolve to the next upcoming year', () => {
+  const today = new Date(2026, 11, 29);
+  assert.equal(normalizeAvailabilityValue('I can join from 10 January', today), '10/01/2027');
+  assert.equal(normalizeAvailabilityValue('Available from 24/05/2026', today), '24/05/2026');
+  assert.equal(normalizeAvailabilityValue('Can start in two weeks', today), 'two weeks');
 });
 
 test('local parser reads Available from weekday availability', async () => {
@@ -164,7 +171,7 @@ test('Groq fields are checked, AI summary is retained for verification, and inje
   }
 });
 
-test('Groq summaries are prompted to cover the whole application and availability keeps the full source phrase', async () => {
+test('Groq summaries cover the whole application and availability is normalized from its source line', async () => {
   process.env.GROQ_API_KEY = 'test-only-key';
   process.env.DEMO_AI_FAIL = '';
   const previousFetch = globalThis.fetch;
@@ -181,8 +188,26 @@ test('Groq summaries are prompted to cover the whole application and availabilit
   try {
     const result = await extractApplication('Name: Mira Shah\nCandidate email: mira.shah@example.test\nAvailability: I can join from 10 January\nSkills: React, Node.js\nI built a volunteer scheduling app with React. I used Node.js for its API and wrote SQL reports.');
     assert.equal(result.summary, 'Built a volunteer scheduling app with React. Used Node.js for its API and wrote SQL reports.');
-    assert.equal(result.availability, '10 January');
+    assert.equal(result.availability, normalizeAvailabilityValue('10 January'));
     assert.equal(result.summarySource, 'ai');
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test('Groq cannot turn an unrelated date into candidate availability', async () => {
+  process.env.GROQ_API_KEY = 'test-only-key';
+  process.env.DEMO_AI_FAIL = '';
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    choices: [{ message: { content: JSON.stringify({
+      name: 'Mira Shah', email: null, skills: ['React'], links: [], availability: '24/05/2005', summary: 'Built a small React page.'
+    }) } }]
+  }), { status: 200 });
+  try {
+    const result = await extractApplication('Name: Mira Shah\nDate of birth: 24/05/2005\nSkills: React');
+    assert.equal(result.availability, null);
+    assert.equal(result.analysisStatus, 'complete');
   } finally {
     globalThis.fetch = previousFetch;
   }
