@@ -53,6 +53,47 @@ function yearCount(text) {
   return { count, start: match.index, end: match.index + match[0].length };
 }
 
+const monthNumbers = new Map([
+  ['jan', 0], ['january', 0], ['feb', 1], ['february', 1], ['mar', 2], ['march', 2], ['apr', 3], ['april', 3],
+  ['may', 4], ['jun', 5], ['june', 5], ['jul', 6], ['july', 6], ['aug', 7], ['august', 7], ['sep', 8], ['september', 8],
+  ['oct', 9], ['october', 9], ['nov', 10], ['november', 10], ['dec', 11], ['december', 11]
+]);
+
+function dateInSentence(sentence, today) {
+  const monthPattern = '(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
+  const dayFirst = sentence.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${monthPattern}(?:,?\\s+(\\d{4}))?\\b`, 'i'));
+  const monthFirst = sentence.match(new RegExp(`\\b${monthPattern}\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?\\b`, 'i'));
+  const match = dayFirst || monthFirst;
+  if (!match) return null;
+  const day = Number(dayFirst ? match[1] : match[2]);
+  const month = monthNumbers.get((dayFirst ? match[2] : match[1]).toLowerCase());
+  const statedYear = Number(dayFirst ? match[3] : match[3]) || null;
+  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  let year = statedYear || today.getFullYear();
+  let dateUtc = Date.UTC(year, month, day);
+  const check = new Date(dateUtc);
+  if (check.getUTCMonth() !== month || check.getUTCDate() !== day) return null;
+  if (!statedYear && dateUtc < todayUtc) {
+    year += 1;
+    dateUtc = Date.UTC(year, month, day);
+  }
+  return Math.round((dateUtc - todayUtc) / 86_400_000);
+}
+
+function availabilityDateMatches(sentence, requirement, today) {
+  if (!/\b(?:availability|available|join|start)\b/i.test(requirement) || !/\b(?:availability|available|join|start)\b/i.test(sentence)) return false;
+  const relative = requirement.match(/\b(within|in|about|approximately)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(days?|weeks?|months?)\b/i);
+  if (!relative) return false;
+  const numberWords = new Map([['one', 1], ['two', 2], ['three', 3], ['four', 4], ['five', 5], ['six', 6], ['seven', 7], ['eight', 8], ['nine', 9], ['ten', 10]]);
+  const count = Number(relative[2]) || numberWords.get(relative[2].toLowerCase());
+  const unit = relative[3].toLowerCase();
+  const targetDays = count * (unit.startsWith('week') ? 7 : unit.startsWith('month') ? 30 : 1);
+  const daysUntil = dateInSentence(sentence, today);
+  if (daysUntil === null || daysUntil < 0) return false;
+  if (relative[1].toLowerCase() === 'within') return daysUntil <= targetDays;
+  return Math.abs(daysUntil - targetDays) <= 4;
+}
+
 function skillLocation(sentence, skill) {
   const variants = { react: 'react(?:js)?', node: 'node(?:\\.?js)?', api: 'apis?', javascript: '(?:javascript|js)' };
   const source = variants[skill] || skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -78,11 +119,11 @@ function hasRequiredExperience(sentence, requirement, requiredSkills) {
   });
 }
 
-export function matchRequirements(text, requirements) {
+export function matchRequirements(text, requirements, today = new Date()) {
   const sentences = sentencesFrom(text);
   return requirements.split(/\r?\n/).map((requirement) => requirement.trim()).filter(Boolean).map((requirement) => {
     const requiredWords = [...new Set(words(requirement).filter((word) => !ignoredWords.has(word)))];
-    const found = requiredWords.length
+    const directFound = requiredWords.length
       ? sentences.find((sentence) => {
           const evidenceWords = new Set(words(sentence));
           const numericExperience = yearCount(requirement);
@@ -90,6 +131,7 @@ export function matchRequirements(text, requirements) {
           return wordsToMatch.every((word) => evidenceWords.has(word)) && hasRequiredExperience(sentence, requirement, wordsToMatch) && !isNegated(sentence, requiredWords) && !isNotCandidateEvidence(sentence);
         }) || null
       : null;
-    return { requirement, found };
+    const dateFound = directFound || sentences.find((sentence) => availabilityDateMatches(sentence, requirement, today)) || null;
+    return { requirement, found: dateFound };
   });
 }

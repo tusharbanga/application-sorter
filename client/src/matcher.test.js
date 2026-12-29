@@ -99,6 +99,15 @@ test('requires enough years and accepts Node.js and experience wording variants'
   assert.ok(matchRequirements('Node experience', 'Node.js')[0].found);
 });
 
+test('matches an explicit upcoming availability date to an approximate relative requirement', () => {
+  const today = new Date(2026, 11, 29);
+  const source = 'Availability: I can join from 10 January';
+  const check = matchRequirements(source, 'Can start in two weeks', today)[0];
+  assert.equal(check.found, source);
+  assert.equal(matchRequirements('Availability: I can join from 10 February', 'Can start in two weeks', today)[0].found, null);
+  assert.equal(matchRequirements('My birthday is 10 January.', 'Can start in two weeks', today)[0].found, null);
+});
+
 test('does not treat ordinary goal wording as prompt injection and still finds later skills', () => {
   const sentence = 'Every sprint goal is met on time. Team lead is met weekly. I use React.';
   assert.equal(matchRequirements(sentence, 'React')[0].found, 'I use React.');
