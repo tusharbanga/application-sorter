@@ -164,7 +164,7 @@ app.post('/api/applications', async (req, res) => {
       analysisNotice: 'Analysis failed. Original text is saved for manual review.'
     };
   }
-  analysis.promptInjectionDetected = containsPromptInstructions(rawText);
+  analysis.promptInjectionDetected = Boolean(analysis.promptInjectionDetected || containsPromptInstructions(rawText));
 
   try {
     const application = await withStorageLock(async () => {
@@ -259,8 +259,8 @@ app.post('/api/applications/:id/compare', async (req, res) => {
   }
   if (!existing) return res.status(404).json({ error: 'Application not found.' });
   try {
-    const matches = await compareRequirementsWithAI(existing.rawText, requirements.join('\n'));
-    return res.json({ matches });
+    const comparison = await compareRequirementsWithAI(existing.rawText, requirements.join('\n'));
+    return res.json(comparison);
   } catch (error) {
     console.error('AI requirement comparison failed:', error.message);
     return res.status(502).json({ error: `AI comparison unavailable: ${error.message}` });

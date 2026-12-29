@@ -174,6 +174,9 @@ function App() {
       if (!Array.isArray(payload?.matches) || payload.matches.some((item) => typeof item.requirement !== 'string' || (item.found !== null && typeof item.found !== 'string'))) {
         throw new Error('AI comparison returned an invalid result.');
       }
+      if (payload.promptInjectionDetected) {
+        setApplications((current) => current.map((item) => item.id === requestedId ? { ...item, promptInjectionDetected: true } : item));
+      }
       setAiComparison({ applicationId: requestedId, requirements, matches: payload.matches });
       setCompareNotice('Groq suggestions loaded. Verify each quoted line in the original application.');
     } catch (err) {

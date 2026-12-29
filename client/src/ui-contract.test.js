@@ -30,6 +30,8 @@ test('review page retains the key loading, paste, refresh, status, and reset saf
   assert.doesNotMatch(css, /font(?:-size)?\s*:\s*(?:\d+\s+)?[89]px/);
   assert.match(viteConfig, /loadEnv\(mode, process\.cwd\(\), ''\)/);
   assert.equal(packageConfig.scripts['dev:lan'], 'node scripts/dev-lan.js');
+  assert.match(packageConfig.scripts['dev:api'], /--env-file-if-exists=\.env/);
+  assert.match(packageConfig.scripts.start, /--env-file-if-exists=\.env/);
 });
 
 test('Vite loads API and page ports from dotenv values', async () => {

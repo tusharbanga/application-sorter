@@ -8,11 +8,11 @@
   },
   "scripts": {
     "dev": "concurrently -k -n api,web -c cyan,magenta \"npm:dev:api\" \"npm:dev:web\"",
-    "dev:api": "node server/index.js",
+    "dev:api": "node --env-file-if-exists=.env server/index.js",
     "dev:web": "vite",
     "dev:lan": "node scripts/dev-lan.js",
     "build": "vite build",
-    "start": "node server/index.js",
+    "start": "node --env-file-if-exists=.env server/index.js",
     "test": "node --test --test-concurrency=1",
     "lint": "node --check server/index.js && node --check server/sorter.js && node --check scripts/dev-lan.js && node --check client/src/matcher.js && node --check shared/promptSafety.js && npm run build",
     "format:check": "node scripts/format-check.js"
