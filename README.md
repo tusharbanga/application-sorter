@@ -49,7 +49,7 @@ Without a Groq key, the app uses a small local demo parser. To enable Groq, copy
 
 I ask the model for a fixed JSON shape. The app checks extracted names, skills, availability and links against the source text. It chooses the email from the original text instead of trusting the model. The summary can use different wording, so I label it **AI summary, verify**. The model extracts information; it does not make a hiring decision.
 
-I tested the live Groq path with made-up applications: a normal application, one containing an instruction aimed at the AI, and one with no email. All three returned **AI analyzed**; the instruction case showed a warning and did not add the requested Kubernetes skill, and the no-email case stayed without an email. I also submitted a made-up application from the browser and saw the AI result on the page.
+I tested the live Groq path with made-up applications: a normal application, one containing an instruction aimed at the AI, and one with no email. All three returned **AI analyzed**; the instruction case showed a warning and did not add the requested Kubernetes skill, and the no-email case stayed without an email. I also submitted a made-up 50-line application from the browser. The summary described project work from across the profile, and the availability field kept the complete source phrase.
 
 ## What I caught and fixed while testing
 
@@ -58,6 +58,7 @@ I added regression tests for issues I found as I tried realistic wording:
 - The local parser once read **“I am interested in building useful software”** as a person's name. I tightened the name check and added a test so an ordinary sentence stays a sentence.
 - Experience years could be associated with the wrong skill. I kept each year count with its skill clause; **“5 years of Java and 1 year of React”** must not satisfy **“2+ years React”**. I added a test for this case.
 - Instruction-like text could be mistaken for evidence, while ordinary wording could trigger a false warning. I refined the pattern checks and added tests for both instruction and normal-language examples.
+- The first AI summary could focus on the opening line, and a short availability value could lose its “I can join” wording. I changed the prompt to cover the full application and aim for a compact summary that fits about two phone lines. I kept the complete source availability phrase and fixed sentence splitting so a period in **Node.js** does not cut the summary in half.
 - I checked that a failed AI analysis still saves the application for manual review, malformed or damaged storage is reported and preserved, and repeated email addresses are flagged across the group.
 
 One earlier Groq key was rejected with `401 Invalid API Key`. I replaced it in my local `.env` and reran the live checks successfully. The key itself is not included here.
@@ -74,7 +75,7 @@ npm run lint
 npm run format:check
 ```
 
-The test suite passed **49/49** with no cancelled tests. `npm ci` reported **0 vulnerabilities**. I also checked the browser flow at desktop and phone-sized viewports. A phone-sized browser check is not the same as testing on a physical phone.
+The test suite passed **50/50** with no cancelled tests. `npm ci` reported **0 vulnerabilities**. I also checked the browser flow at desktop and phone-sized viewports. A phone-sized browser check is not the same as testing on a physical phone.
 
 The automated Groq tests use mocked responses. The live Groq checks above were separate and used made-up application text.
 

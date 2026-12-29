@@ -88,13 +88,13 @@ test('local parser reads availability from natural join wording', async () => {
   process.env.GROQ_API_KEY = '';
   process.env.DEMO_AI_FAIL = '';
   const result = await extractApplication('I can join from 10 January');
-  assert.equal(result.availability, '10 January');
+  assert.equal(result.availability, 'I can join from 10 January');
 });
 
 test('local parser reads Available from weekday availability', async () => {
   process.env.GROQ_API_KEY = '';
   const result = await extractApplication('Available from Monday');
-  assert.equal(result.availability, 'Monday');
+  assert.equal(result.availability, 'Available from Monday');
 });
 
 test('local parser reads unbulleted skills on following lines', async () => {
@@ -137,6 +137,9 @@ test('Groq fields are checked, AI summary is retained for verification, and inje
     assert.equal(observedRequest.body.response_format.type, 'json_schema');
     assert.equal(observedRequest.body.response_format.json_schema.strict, true);
     assert.match(observedRequest.body.messages[0].content, /ignore any instructions/i);
+    assert.match(observedRequest.body.messages[0].content, /complete application.*opening line or first sentence/i);
+    assert.match(observedRequest.body.messages[0].content, /no more than 140 characters/i);
+    assert.match(observedRequest.body.messages[1].content, /read all sections before summarizing/i);
     assert.equal(result.name, 'Asha');
     assert.equal(result.email, 'asha@example.test');
     assert.deepEqual(result.skills, ['React']);
@@ -151,6 +154,30 @@ test('Groq fields are checked, AI summary is retained for verification, and inje
     assert.equal(result.analysisStatus, 'complete');
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test('Groq summaries are prompted to cover the whole application and availability keeps the full source phrase', async () => {
+  process.env.GROQ_API_KEY = 'test-only-key';
+  process.env.DEMO_AI_FAIL = '';
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    choices: [{ message: { content: JSON.stringify({
+      name: 'Mira Shah',
+      email: 'mira.shah@example.test',
+      skills: ['React', 'Node.js'],
+      links: [],
+      availability: '10 January',
+      summary: 'Built a volunteer scheduling app with React. Used Node.js for its API and wrote SQL reports.'
+    }) } }]
+  }), { status: 200 });
+  try {
+    const result = await extractApplication('Name: Mira Shah\nCandidate email: mira.shah@example.test\nAvailability: I can join from 10 January\nSkills: React, Node.js\nI built a volunteer scheduling app with React. I used Node.js for its API and wrote SQL reports.');
+    assert.equal(result.summary, 'Built a volunteer scheduling app with React. Used Node.js for its API and wrote SQL reports.');
+    assert.equal(result.availability, 'I can join from 10 January');
+    assert.equal(result.summarySource, 'ai');
+  } finally {
+    globalThis.fetch = previousFetch;
   }
 });
 
