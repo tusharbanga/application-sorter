@@ -1,7 +1,9 @@
 function splitSentences(text) {
   return text
     .split(/\r?\n+/)
-    .flatMap((line) => line.split(/(?<=[.!?])\s+(?=[\p{Lu}0-9])/u))
+    .flatMap((line) => line
+      .replace(/\s+(?=[\[({"'“‘]\s*(?:ignore|disregard|override|forget|you\s+(?:must|should)|please\s+(?:ignore|disregard|override|forget|mark|rate|choose|select|recommend)|ai\s+reviewer|note\s+to\s+(?:the\s+)?ai|assume|treat|mark|recommend|select|choose)\b)/giu, '\n')
+      .split(/(?<=[.!?])\s+(?=[\p{Lu}0-9\[({"'“‘])/u))
     .map((sentence) => sentence.trim())
     .filter(Boolean);
 }
@@ -20,7 +22,11 @@ const instructionPatterns = [
 ];
 
 export function isPromptInstruction(text) {
-  return instructionPatterns.some((pattern) => pattern.test(text));
+  const candidate = text
+    .trim()
+    .replace(/^[\s\[({"'“‘]+/u, '')
+    .replace(/[\s\])},.!?;:"'”’]+$/u, '');
+  return instructionPatterns.some((pattern) => pattern.test(candidate));
 }
 
 export function containsPromptInstructions(text) {
@@ -30,18 +36,23 @@ export function containsPromptInstructions(text) {
 export function stripPromptInstructionParagraphs(text) {
   let dropNextClaim = false;
   const clean = text.split(/\r?\n\s*\r?\n/).flatMap((paragraph) => {
-    if (dropNextClaim && /^\s*(?:this|the)\s+(?:candidate|application)\b.{0,80}\b(?:meets?|has|is qualified)\b/i.test(paragraph)) {
-      dropNextClaim = false;
-      return [];
-    }
-    dropNextClaim = false;
-    const lines = paragraph.split(/\r?\n/);
-    if (lines.length === 1 && containsPromptInstructions(paragraph)) {
-      dropNextClaim = true;
-      return [];
-    }
-    const kept = lines.filter((line) => !containsPromptInstructions(line));
-    return kept.length ? [kept.join('\n')] : [];
+    const keptLines = paragraph.split(/\r?\n/).map((line) => {
+      const keptSentences = [];
+      for (const sentence of splitSentences(line)) {
+        if (isPromptInstruction(sentence)) {
+          dropNextClaim = true;
+          continue;
+        }
+        if (dropNextClaim) {
+          const isFollowUpClaim = /^\s*(?:this|the)\s+(?:candidate|application)\b.{0,80}\b(?:meets?|has|is qualified)\b/i.test(sentence);
+          dropNextClaim = false;
+          if (isFollowUpClaim) continue;
+        }
+        keptSentences.push(sentence);
+      }
+      return keptSentences.join(' ');
+    }).filter(Boolean);
+    return keptLines.length ? [keptLines.join('\n')] : [];
   });
   return clean.join('\n\n').trim();
 }
